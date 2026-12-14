@@ -1,0 +1,91 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: rehab-clinics-db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysqldata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: rehab-clinics-redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - internal
+
+  mock_api:
+    build: .
+    container_name: rehab-clinics-mock-api
+    restart: always
+    command: ["python", "mock_hospital_api.py"]
+    environment:
+      MOCK_API_KEY: ${HOSPITAL_API_KEY:-dev-key}
+      PORT: 5001
+    ports:
+      - "127.0.0.1:5001:5001"
+    networks:
+      - internal
+
+  web:
+    build: .
+    container_name: rehab-clinics-agent
+    restart: always
+    ports:
+      - "127.0.0.1:6160:4500"
+    env_file:
+      - .env
+    volumes:
+      - ./instance:/app/instance
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+
+  redis_worker:
+    build: .
+    container_name: rehab-clinics-redis-worker
+    restart: always
+    command: ["python", "-m", "services.redis_worker"]
+    env_file:
+      - .env
+    volumes:
+      - ./instance:/app/instance
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  mysqldata:
+  redisdata:

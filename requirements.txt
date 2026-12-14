@@ -1,0 +1,13 @@
+flask
+requests
+flask_sqlalchemy
+dotenv
+langchain_google_genai
+langchain_openai
+langgraph
+redis
+pymysql
+cryptography
+pydantic
+langchain-core
+gunicorn
